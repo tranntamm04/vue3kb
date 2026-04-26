@@ -1,0 +1,71 @@
+export interface LoginRequest {
+  username: string
+  password: string
+}
+
+export interface RegisterRequest {
+  username: string
+  password: string
+  email: string
+}
+
+export interface JwtResponse {
+  token: string
+  username: string
+}
+
+export interface Workspace {
+  id: number
+  name: string
+  createdBy: string
+  createdAt: string
+}
+
+export interface Project {
+  id: number
+  name: string
+  status: string
+  workspaceId: number
+}
+
+export interface Column {
+  id: number
+  name: string
+  position: number
+  projectId: number
+}
+
+export interface Task {
+  id: number
+  title: string
+  description?: string
+  status: string
+  position: number
+  columnId: number
+  assigneeId?: number | null
+  dueDate?: string | null
+}
+
+export interface ProjectRequest {
+  name: string
+}
+
+export interface WorkspaceRequest {
+  name: string
+}
+
+export interface ColumnRequest {
+  name: string
+}
+
+export interface TaskRequest {
+  title: string
+  description?: string
+  dueDate?: string | null
+  assigneeId?: number | null
+}
+
+export interface TaskMoveRequest {
+  targetColumnId: number
+  newPosition: number
+}
