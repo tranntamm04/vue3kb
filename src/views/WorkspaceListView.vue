@@ -48,12 +48,25 @@
 
         <template v-else>
           <div class="main-header">
-            <div class="header-info">
-              <h2>
-                {{ currentWorkspace?.name || 'Workspace' }}
-                <span class="project-count">{{ board.projects.length }} dự án</span>
-              </h2>
-              <p>Quản lý dự án Kanban trong workspace này</p>
+            <div>
+              <div class="header-info">
+                <h2>
+                  {{ currentWorkspace?.name || 'Workspace' }}
+                  <span class="project-count">{{ board.projects.length }} dự án</span>
+                </h2>
+                <p>Quản lý dự án Kanban trong workspace này</p>
+              </div>
+              <div class="workspace-actions">
+                <button class="btn-secondary" type="button" @click="openMembersModal">
+                  Thành viên
+                </button>
+                <button class="btn-secondary" type="button" @click="showInviteModal = true">
+                  Mời thành viên
+                </button>
+                <button class="btn-secondary danger" type="button" @click="confirmDeleteWorkspace">
+                  Xóa workspace
+                </button>
+              </div>
             </div>
 
             <button class="create-project-btn" @click="showCreateProjectModal = true">
@@ -158,6 +171,86 @@
       </div>
     </div>
 
+    <div
+      v-if="showInviteModal"
+      class="modal-overlay"
+      @click.self="showInviteModal = false"
+    >
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Mời thành viên</h3>
+          <button class="modal-close" @click="showInviteModal = false">×</button>
+        </div>
+        <form @submit.prevent="inviteMember">
+          <div class="modal-body">
+            <label>Email người dùng</label>
+            <input v-model="inviteEmail" type="email" placeholder="example@domain.com" autofocus />
+            <label>Vai trò</label>
+            <select v-model="inviteRole">
+              <option value="MEMBER">Thành viên</option>
+              <option value="ADMIN">Quản trị</option>
+              <option value="OWNER">Chủ sở hữu</option>
+            </select>
+            <p class="modal-note">Lời mời sẽ được gửi tới email và người nhận sẽ có thể tham gia workspace.</p>
+            <p class="success" v-if="inviteMessage">{{ inviteMessage }}</p>
+            <p class="error" v-else-if="workspaceActionError">{{ workspaceActionError }}</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" @click="showInviteModal = false">
+              Hủy
+            </button>
+            <button type="submit" class="btn-primary" :disabled="!inviteEmail.trim()">
+              Gửi lời mời
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div
+      v-if="showMembersModal"
+      class="modal-overlay"
+      @click.self="showMembersModal = false"
+    >
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Thành viên workspace</h3>
+          <button class="modal-close" @click="showMembersModal = false">×</button>
+        </div>
+        <div class="modal-body">
+          <div v-if="membersLoading" class="loading-state">
+            <div class="spinner"></div>
+            <p>Đang tải thành viên...</p>
+          </div>
+          <div v-else-if="workspaceMembers.length === 0" class="empty-state">
+            <p>Chưa có thành viên nào trong workspace</p>
+          </div>
+          <table v-else class="members-table">
+            <thead>
+              <tr>
+                <th>Tên</th>
+                <th>Email</th>
+                <th>Vai trò</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="member in workspaceMembers" :key="member.id">
+                <td>{{ member.username }}</td>
+                <td>{{ member.email }}</td>
+                <td>{{ member.role }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="error" v-if="workspaceActionError">{{ workspaceActionError }}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" @click="showMembersModal = false">
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="board.error" class="toast-error">
       {{ board.error }}
       <button @click="board.resetError()">×</button>
@@ -168,13 +261,25 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useBoardStore } from '@/stores/board'
+import { workspaceApi } from '@/services/api'
+import { useNotificationStore } from '@/stores/notifications'
+import type { WorkspaceMember } from '@/types'
 
 const board = useBoardStore()
+const notifications = useNotificationStore()
 
 const newWorkspace = ref('')
 const newProject = ref('')
 const showCreateWorkspaceModal = ref(false)
 const showCreateProjectModal = ref(false)
+const showInviteModal = ref(false)
+const showMembersModal = ref(false)
+const inviteEmail = ref('')
+const inviteRole = ref('MEMBER')
+const inviteMessage = ref('')
+const workspaceActionError = ref('')
+const workspaceMembers = ref<WorkspaceMember[]>([])
+const membersLoading = ref(false)
 
 const currentWorkspace = computed(() => {
   return board.workspaces.find((w) => w.id === board.selectedWorkspaceId)
@@ -252,6 +357,58 @@ async function createProject() {
 
   newProject.value = ''
   showCreateProjectModal.value = false
+}
+
+async function openMembersModal() {
+  if (!board.selectedWorkspaceId) return
+  showMembersModal.value = true
+  workspaceActionError.value = ''
+  membersLoading.value = true
+
+  try {
+    workspaceMembers.value = await workspaceApi.getMembers(board.selectedWorkspaceId)
+  } catch (error) {
+    workspaceActionError.value = error instanceof Error ? error.message : 'Không tải được thành viên.'
+  } finally {
+    membersLoading.value = false
+  }
+}
+
+async function inviteMember() {
+  if (!inviteEmail.value.trim() || !board.selectedWorkspaceId) return
+  workspaceActionError.value = ''
+
+  try {
+    await workspaceApi.inviteUser(board.selectedWorkspaceId, {
+      email: inviteEmail.value.trim(),
+      role: inviteRole.value,
+    })
+    inviteMessage.value = 'Lời mời đã được gửi.'
+    inviteEmail.value = ''
+    inviteRole.value = 'MEMBER'
+    // Refresh notifications để hiển thị nếu có user đã tồn tại
+    await notifications.refreshNotifications()
+  } catch (error) {
+    workspaceActionError.value = error instanceof Error ? error.message : 'Không gửi được lời mời.'
+  }
+}
+
+async function confirmDeleteWorkspace() {
+  if (!board.selectedWorkspaceId) return
+
+  const confirmed = confirm(
+    'Xác nhận xóa workspace này? Hành động không thể hoàn tác.'
+  )
+
+  if (!confirmed) return
+
+  await board.deleteWorkspace(board.selectedWorkspaceId)
+
+  const firstWorkspace = board.workspaces[0]
+
+  if (firstWorkspace) {
+    await selectWorkspace(firstWorkspace.id)
+  }
 }
 </script>
 
@@ -400,6 +557,15 @@ async function createProject() {
   font-size: 14px;
 }
 
+.workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.btn-secondary,
+.btn-primary,
 .create-project-btn {
   background: #2563eb;
   border: none;
@@ -408,15 +574,63 @@ async function createProject() {
   color: white;
   cursor: pointer;
   font-size: 14px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   transition: all 0.2s;
 }
 
+.btn-secondary {
+  background: #1f2937;
+}
+
+.btn-secondary:hover,
+.btn-primary:hover,
 .create-project-btn:hover {
-  background: #1d4ed8;
   transform: translateY(-1px);
+}
+
+.btn-primary {
+  background: #2563eb;
+}
+
+.btn-secondary.danger {
+  background: #dc2626;
+}
+
+.modal-note {
+  margin-top: 12px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.success {
+  color: #4ade80;
+  margin-top: 12px;
+}
+
+.error {
+  color: #f87171;
+  margin-top: 12px;
+}
+
+.members-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.members-table th,
+.members-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #1c2333;
+  font-size: 14px;
+  color: #e2e9ef;
+}
+
+.members-table th {
+  color: #94a3b8;
+  text-align: left;
 }
 
 /* Projects Grid */

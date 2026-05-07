@@ -69,3 +69,34 @@ export interface TaskMoveRequest {
   targetColumnId: number
   newPosition: number
 }
+
+export interface InviteRequest {
+  email: string
+  role: string
+}
+
+export interface WorkspaceMember {
+  id: number
+  username: string
+  email: string
+  role: string
+}
+
+export interface Notification {
+  id: number
+  message: string
+  isRead: boolean
+  createdAt: string
+}
+
+export interface Comment {
+  id: number
+  content: string
+  taskId: number
+  username: string
+  createdAt: string
+}
+
+export interface CommentRequest {
+  content: string
+}

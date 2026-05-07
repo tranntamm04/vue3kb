@@ -14,6 +14,10 @@
         </label>
 
         <button type="submit" class="button">Đăng nhập</button>
+        <div class="auth-links">
+          <router-link to="/forgot-password">Quên mật khẩu?</router-link>
+        </div>
+
         <p class="auth-footer">
           Chưa có tài khoản?
           <router-link to="/register">Đăng ký ngay</router-link>
@@ -27,11 +31,12 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 const username = ref('')
 const password = ref('')
@@ -41,7 +46,7 @@ async function handleLogin() {
 
   try {
     await auth.login({ username: username.value, password: password.value })
-    router.push('/workspaces')
+    router.push((route.query.redirect as string) ?? '/workspaces')
   } catch (error) {
   }
 }

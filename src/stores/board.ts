@@ -45,6 +45,26 @@ export const useBoardStore = defineStore('board', {
       }
     },
 
+    async deleteWorkspace(workspaceId: number) {
+      this.loading = true
+      this.resetError()
+      try {
+        await workspaceApi.deleteWorkspace(workspaceId)
+        this.workspaces = this.workspaces.filter((workspace) => workspace.id !== workspaceId)
+        if (this.selectedWorkspaceId === workspaceId) {
+          this.selectedWorkspaceId = null
+          this.projects = []
+          this.selectedProject = null
+          this.columns = []
+          this.tasksByColumn = {}
+        }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Không xóa được workspace.'
+      } finally {
+        this.loading = false
+      }
+    },
+
     async loadProjects(workspaceId: number) {
       this.loading = true
       this.resetError()

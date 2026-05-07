@@ -7,7 +7,7 @@
     </main>
 
     <footer class="site-footer">
-      <span>© 2026 Kanban Manager. Backend Spring Boot ở /works, frontend Vue 3 ở /vue3works.</span>
+      <span>© 2026 Kanban Manager.</span>
     </footer>
   </div>
 </template>

@@ -1,14 +1,19 @@
 import type {
   Column,
   ColumnRequest,
+  Comment,
+  CommentRequest,
+  InviteRequest,
   JwtResponse,
   LoginRequest,
+  Notification,
   Project,
   ProjectRequest,
   Task,
   TaskMoveRequest,
   TaskRequest,
   Workspace,
+  WorkspaceMember,
   WorkspaceRequest,
   RegisterRequest,
 } from '@/types'
@@ -76,6 +81,23 @@ export const authApi = {
       body: JSON.stringify(requestBody),
     })
   },
+  forgotPassword(requestBody: { email: string }) {
+    return request<void>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(requestBody),
+    })
+  },
+  resetPassword(requestBody: { email: string; otp: string; newPassword: string }) {
+    return request<void>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(requestBody),
+    })
+  },
+  acceptInvite(token: string) {
+    return request<void>(`/api/auth/accept-invite?token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+    })
+  },
 }
 
 export const workspaceApi = {
@@ -87,6 +109,20 @@ export const workspaceApi = {
       method: 'POST',
       body: JSON.stringify(requestBody),
     })
+  },
+  deleteWorkspace(workspaceId: number) {
+    return request<void>(`/api/workspaces/${workspaceId}`, {
+      method: 'DELETE',
+    })
+  },
+  inviteUser(workspaceId: number, requestBody: InviteRequest) {
+    return request<void>(`/api/workspaces/${workspaceId}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(requestBody),
+    })
+  },
+  getMembers(workspaceId: number) {
+    return request<WorkspaceMember[]>(`/api/workspaces/${workspaceId}/members`)
   },
 }
 
@@ -174,6 +210,34 @@ export const taskApi = {
     return request<Task>(`/api/tasks/${taskId}/move`, {
       method: 'PUT',
       body: JSON.stringify(requestBody),
+    })
+  },
+}
+
+export const notificationApi = {
+  getNotifications() {
+    return request<Notification[]>('/api/notifications')
+  },
+  markAsRead(notificationId: number) {
+    return request<void>(`/api/notifications/${notificationId}/read`, {
+      method: 'PUT',
+    })
+  },
+}
+
+export const commentApi = {
+  getComments(taskId: number) {
+    return request<Comment[]>(`/api/comments?taskId=${taskId}`)
+  },
+  createComment(taskId: number, requestBody: CommentRequest) {
+    return request<Comment>(`/api/comments?taskId=${taskId}`, {
+      method: 'POST',
+      body: JSON.stringify(requestBody),
+    })
+  },
+  deleteComment(commentId: number) {
+    return request<void>(`/api/comments/${commentId}`, {
+      method: 'DELETE',
     })
   },
 }
