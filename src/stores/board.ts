@@ -58,15 +58,19 @@ export const useBoardStore = defineStore('board', {
       }
     },
 
-    async createProject(name: string) {
-      if (!name.trim() || !this.selectedWorkspaceId) return
+    async createProject(payload: { name: string; workspaceId: number }) {
+      if (!payload.name.trim()) return
+
       this.loading = true
       this.resetError()
+
       try {
-        const project = await projectApi.createProject(this.selectedWorkspaceId, {
-          name: name.trim(),
+        const project = await projectApi.createProject(payload.workspaceId, {
+          name: payload.name.trim(),
         })
+
         this.projects.push(project)
+        this.selectedWorkspaceId = payload.workspaceId
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Không tạo được dự án.'
       } finally {
@@ -85,7 +89,7 @@ export const useBoardStore = defineStore('board', {
         await Promise.all(
           this.columns.map(async (column) => {
             this.tasksByColumn[column.id] = await taskApi.getTasks(column.id)
-          })
+          }),
         )
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Không tải được bảng.'
@@ -111,7 +115,10 @@ export const useBoardStore = defineStore('board', {
       }
     },
 
-    async createTask(columnId: number, task: { title: string; description?: string; dueDate?: string | null }) {
+    async createTask(
+      columnId: number,
+      task: { title: string; description?: string; dueDate?: string | null },
+    ) {
       if (!task.title.trim()) return
       this.loading = true
       this.resetError()
@@ -150,7 +157,9 @@ export const useBoardStore = defineStore('board', {
       this.resetError()
       try {
         await taskApi.deleteTask(taskId)
-        this.tasksByColumn[columnId] = (this.tasksByColumn[columnId] ?? []).filter((task) => task.id !== taskId)
+        this.tasksByColumn[columnId] = (this.tasksByColumn[columnId] ?? []).filter(
+          (task) => task.id !== taskId,
+        )
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Không xóa được task.'
       } finally {

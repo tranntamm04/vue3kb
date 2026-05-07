@@ -1,12 +1,6 @@
 <template>
   <div id="app">
-    <header class="site-header">
-      <div class="brand">
-        <h1>Kanban Manager</h1>
-        <span>Quản lý công việc, dự án, và tiến độ trong một bảng Kanban.</span>
-      </div>
-      <nav-bar />
-    </header>
+    <NavBar />
 
     <main class="page-shell">
       <router-view />

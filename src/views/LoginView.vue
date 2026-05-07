@@ -43,7 +43,6 @@ async function handleLogin() {
     await auth.login({ username: username.value, password: password.value })
     router.push('/workspaces')
   } catch (error) {
-    // error state is already set in store
   }
 }
 </script>

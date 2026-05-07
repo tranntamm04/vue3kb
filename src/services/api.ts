@@ -14,6 +14,16 @@ import type {
 } from '@/types'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+export class ApiError extends Error {
+  code: string
+  status: number
+
+  constructor(code: string, message: string, status: number) {
+    super(message)
+    this.code = code
+    this.status = status
+  }
+}
 
 async function request<T>(path: string, options: RequestInit = {}) {
   const token = localStorage.getItem('kanban_token')
@@ -27,31 +37,25 @@ async function request<T>(path: string, options: RequestInit = {}) {
     headers.Authorization = `Bearer ${token}`
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-  })
-
+  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers })
   const contentType = response.headers.get('content-type')
 
   if (!response.ok) {
-    let errorMessage = response.statusText
-
-    if (contentType && contentType.includes('application/json')) {
+    if (contentType?.includes('application/json')) {
       const errorData = await response.json()
-      errorMessage = errorData.message || errorData.code || JSON.stringify(errorData)
-    } else {
-      errorMessage = await response.text()
+      throw new ApiError(
+        errorData.code ?? 'UNKNOWN',
+        errorData.message ?? 'Đã có lỗi xảy ra',
+        response.status,
+      )
     }
-
-    throw new Error(errorMessage)
+    throw new ApiError('NETWORK_ERROR', await response.text(), response.status)
   }
 
   if (
     response.status === 204 ||
     response.status === 201 ||
-    !contentType ||
-    !contentType.includes('application/json')
+    !contentType?.includes('application/json')
   ) {
     return null as T
   }

@@ -1,17 +1,14 @@
 <template>
-  <div class="nav-bar">
-    <div class="nav-left">
-      <router-link to="/workspaces" class="nav-link">Workspaces</router-link>
-      <router-link to="/workspaces" class="nav-link">Dự án</router-link>
+  <header class="site-header">
+    <div class="brand">
+      <h1>Kanban Manager</h1>
     </div>
 
     <div class="nav-right" v-if="auth.isAuthenticated">
       <span>Xin chào, {{ auth.username }}</span>
-      <button type="button" class="button button-secondary" @click="logout">
-        Đăng xuất
-      </button>
+      <button type="button" class="button button-secondary" @click="logout">Đăng xuất</button>
     </div>
-  </div>
+  </header>
 </template>
 
 <script setup lang="ts">
@@ -28,28 +25,18 @@ function logout() {
 </script>
 
 <style scoped>
-.nav-bar {
+.site-header {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 1.1rem 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
-  width: 100%;
 }
 
-.nav-left {
-  display: flex;
-  gap: 0.8rem;
-  flex-wrap: wrap;
-}
-
-.nav-link {
-  color: #cbd5e1;
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.nav-link:hover {
-  color: white;
+.brand h1 {
+  margin: 0;
+  font-size: 1.4rem;
 }
 
 .nav-right {

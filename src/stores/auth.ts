@@ -32,7 +32,6 @@ export const useAuthStore = defineStore('auth', {
     async login(payload: LoginRequest) {
       this.loading = true
       this.error = ''
-
       try {
         const response = await authApi.login(payload)
         this.setSession(response)
@@ -47,7 +46,6 @@ export const useAuthStore = defineStore('auth', {
     async register(payload: RegisterRequest) {
       this.loading = true
       this.error = ''
-
       try {
         await authApi.register(payload)
       } catch (error) {

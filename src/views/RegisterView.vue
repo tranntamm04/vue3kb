@@ -16,7 +16,12 @@
 
         <label>
           Mật khẩu
-          <input type="password" v-model="password" autocomplete="new-password" :disabled="loading" />
+          <input
+            type="password"
+            v-model="password"
+            autocomplete="new-password"
+            :disabled="loading"
+          />
         </label>
 
         <button type="submit" class="button" :disabled="loading">
@@ -57,29 +62,10 @@ async function handleRegister() {
   loading.value = true
 
   try {
-    await auth.register({
-      username: username.value,
-      email: email.value,
-      password: password.value,
-    })
-    
+    await auth.register({ username: username.value, email: email.value, password: password.value })
     successMessage.value = 'Đăng ký thành công!'
-
-    setTimeout(() => {
-      router.push('/login')
-    }, 1000)
-
-  } catch (error: any) {
-    const message = error.message || ''
-
-    if (message.includes('USERNAME_EXISTS')) {
-      auth.error = 'Tên đăng nhập đã tồn tại'
-    } else if (message.includes('EMAIL_EXISTS')) {
-      auth.error = 'Email đã tồn tại'
-    } else {
-      auth.error = 'Có lỗi xảy ra, vui lòng thử lại'
-    }
-  } finally {
+    setTimeout(() => router.push('/login'), 1000)
+  } catch {
     loading.value = false
   }
 }
