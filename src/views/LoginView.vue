@@ -1,30 +1,39 @@
-<template>
+﻿<template>
   <section class="auth-page">
-    <div class="auth-card">
-      <h2>Đăng nhập</h2>
-      <form @submit.prevent="handleLogin">
-        <label>
+    <div class="auth-panel">
+      <p class="eyebrow">Kanban</p>
+      <h1>Đăng nhập</h1>
+      <p class="subtitle">Tiếp tục quản lý workspace và dự án của bạn.</p>
+
+      <form class="auth-form" @submit.prevent="handleLogin">
+        <label class="field">
           Tên đăng nhập
-          <input v-model="username" autocomplete="username" />
+          <input v-model="username" autocomplete="username" :disabled="auth.loading" />
         </label>
 
-        <label>
+        <label class="field">
           Mật khẩu
-          <input type="password" v-model="password" autocomplete="current-password" />
+          <input
+            v-model="password"
+            type="password"
+            autocomplete="current-password"
+            :disabled="auth.loading"
+          />
         </label>
 
-        <button type="submit" class="button">Đăng nhập</button>
-        <div class="auth-links">
-          <router-link to="/forgot-password">Quên mật khẩu?</router-link>
-        </div>
+        <button class="btn" type="submit" :disabled="auth.loading || !username || !password">
+          {{ auth.loading ? 'Đang đăng nhập...' : 'Đăng nhập' }}
+        </button>
 
-        <p class="auth-footer">
-          Chưa có tài khoản?
-          <router-link to="/register">Đăng ký ngay</router-link>
-        </p>
+        <router-link class="muted-link" to="/forgot-password">Quên mật khẩu?</router-link>
 
-        <p class="error" v-if="auth.error">{{ auth.error }}</p>
+        <p v-if="auth.error" class="error">{{ auth.error }}</p>
       </form>
+
+      <p class="switch-link">
+        Chưa có tài khoản?
+        <router-link to="/register">Đăng ký</router-link>
+      </p>
     </div>
   </section>
 </template>
@@ -37,7 +46,6 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
-
 const username = ref('')
 const password = ref('')
 
@@ -47,7 +55,8 @@ async function handleLogin() {
   try {
     await auth.login({ username: username.value, password: password.value })
     router.push((route.query.redirect as string) ?? '/workspaces')
-  } catch (error) {
+  } catch {
+    // Error is already stored in auth store.
   }
 }
 </script>
@@ -56,57 +65,59 @@ async function handleLogin() {
 .auth-page {
   display: grid;
   place-items: center;
-  min-height: 70vh;
+  min-height: calc(100vh - 58px);
+  padding: 24px;
 }
 
-.auth-card {
-  width: min(420px, 100%);
-  background: #111827;
-  border: 1px solid #334155;
-  border-radius: 1rem;
-  padding: 2rem;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+.auth-panel {
+  width: min(430px, 100%);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
-.auth-card h2 {
-  margin-bottom: 1.5rem;
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
-label {
-  display: block;
-  margin-bottom: 1rem;
-  color: #cbd5e1;
+h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 28px;
 }
 
-input {
-  width: 100%;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #e2e8f0;
-  padding: 0.85rem 1rem;
-  margin-top: 0.45rem;
-  border-radius: 0.75rem;
+.subtitle,
+.switch-link,
+.muted-link {
+  color: var(--muted);
 }
 
-.button {
-  width: 100%;
-  margin-top: 1rem;
-  padding: 0.95rem;
-  border: none;
-  border-radius: 0.85rem;
-  background: #2563eb;
-  color: white;
+.subtitle {
+  margin: 8px 0 22px;
+}
+
+.auth-form {
+  display: grid;
+  gap: 16px;
+}
+
+.muted-link {
+  justify-self: center;
   font-weight: 700;
-  cursor: pointer;
 }
 
-.auth-footer {
-  margin-top: 1rem;
-  color: #94a3b8;
+.switch-link {
+  margin: 20px 0 0;
+  text-align: center;
 }
 
 .error {
-  color: #f87171;
-  margin-top: 1rem;
+  margin: 0;
 }
 </style>

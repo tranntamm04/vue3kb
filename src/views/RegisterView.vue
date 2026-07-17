@@ -1,144 +1,127 @@
-<template>
+﻿<template>
   <section class="auth-page">
-    <div class="auth-card">
-      <h2>Đăng ký</h2>
+    <div class="auth-panel">
+      <p class="eyebrow">Kanban</p>
+      <h1>Đăng ký</h1>
+      <p class="subtitle">Tạo tài khoản để bắt đầu quản lý công việc theo workspace.</p>
 
-      <form @submit.prevent="handleRegister">
-        <label>
+      <form class="auth-form" @submit.prevent="handleRegister">
+        <label class="field">
           Tên đăng nhập
-          <input v-model="username" autocomplete="username" :disabled="loading" />
+          <input v-model="username" autocomplete="username" :disabled="auth.loading" />
         </label>
 
-        <label>
+        <label class="field">
           Email
-          <input type="email" v-model="email" autocomplete="email" :disabled="loading" />
+          <input v-model="email" type="email" autocomplete="email" :disabled="auth.loading" />
         </label>
 
-        <label>
+        <label class="field">
           Mật khẩu
           <input
-            type="password"
             v-model="password"
+            type="password"
             autocomplete="new-password"
-            :disabled="loading"
+            :disabled="auth.loading"
           />
         </label>
 
-        <button type="submit" class="button" :disabled="loading">
-          <span v-if="loading">Đang xử lý...</span>
-          <span v-else>Đăng ký</span>
+        <button class="btn" type="submit" :disabled="auth.loading || !canSubmit">
+          {{ auth.loading ? 'Đang xử lý...' : 'Đăng ký' }}
         </button>
 
-        <p class="success" v-if="successMessage">{{ successMessage }}</p>
-        <p class="error" v-else-if="auth.error">{{ auth.error }}</p>
-
-        <p class="auth-footer">
-          Đã có tài khoản?
-          <router-link to="/login">Đăng nhập</router-link>
-        </p>
+        <p v-if="successMessage" class="success">{{ successMessage }}</p>
+        <p v-else-if="auth.error" class="error">{{ auth.error }}</p>
       </form>
+
+      <p class="switch-link">
+        Đã có tài khoản?
+        <router-link to="/login">Đăng nhập</router-link>
+      </p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
-
 const username = ref('')
 const email = ref('')
 const password = ref('')
-
 const successMessage = ref('')
-const loading = ref(false)
+
+const canSubmit = computed(() => username.value.trim() && email.value.trim() && password.value.length >= 8)
 
 async function handleRegister() {
   auth.error = ''
   successMessage.value = ''
-  loading.value = true
 
   try {
     await auth.register({ username: username.value, email: email.value, password: password.value })
-    successMessage.value = 'Đăng ký thành công!'
-    setTimeout(() => router.push('/login'), 1000)
+    successMessage.value = 'Đăng ký thành công. Đang chuyển sang đăng nhập...'
+    window.setTimeout(() => router.push('/login'), 800)
   } catch {
-    loading.value = false
+    // Error is already stored in auth store.
   }
 }
 </script>
 
 <style scoped>
-.success {
-  color: #4ade80;
-  margin-top: 1rem;
-}
-.error {
-  color: #f87171;
-  margin-top: 1rem;
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 .auth-page {
   display: grid;
   place-items: center;
-  min-height: 70vh;
+  min-height: calc(100vh - 58px);
+  padding: 24px;
 }
 
-.auth-card {
+.auth-panel {
   width: min(460px, 100%);
-  background: #111827;
-  border: 1px solid #334155;
-  border-radius: 1rem;
-  padding: 2rem;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
-.auth-card h2 {
-  margin-bottom: 1.5rem;
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
-label {
-  display: block;
-  margin-bottom: 1rem;
-  color: #cbd5e1;
+h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 28px;
 }
 
-input {
-  width: 100%;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #e2e8f0;
-  padding: 0.85rem 1rem;
-  margin-top: 0.45rem;
-  border-radius: 0.75rem;
+.subtitle,
+.switch-link {
+  color: var(--muted);
 }
 
-.button {
-  width: 100%;
-  margin-top: 1rem;
-  padding: 0.95rem;
-  border: none;
-  border-radius: 0.85rem;
-  background: #16a34a;
-  color: white;
-  font-weight: 700;
-  cursor: pointer;
+.subtitle {
+  margin: 8px 0 22px;
 }
 
-.auth-footer {
-  margin-top: 1rem;
-  color: #94a3b8;
+.auth-form {
+  display: grid;
+  gap: 16px;
 }
 
+.switch-link {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.success,
 .error {
-  color: #f87171;
-  margin-top: 1rem;
+  margin: 0;
 }
 </style>

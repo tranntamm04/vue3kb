@@ -1,91 +1,51 @@
-<template>
+﻿<template>
   <section class="auth-page">
-    <div class="auth-card">
-      <h2>Quên mật khẩu</h2>
+    <div class="auth-panel">
+      <p class="eyebrow">Khôi phục</p>
+      <h1>Quên mật khẩu</h1>
+      <p class="subtitle">Nhập email tài khoản, hệ thống sẽ gửi mã OTP để đặt lại mật khẩu.</p>
 
-      <p class="subtitle">
-        Nhập email của bạn để nhận mã OTP đặt lại mật khẩu.
-      </p>
-
-      <form @submit.prevent="handleForgotPassword">
-        <label>
+      <form class="auth-form" @submit.prevent="submit">
+        <label class="field">
           Email
-          <input
-            type="email"
-            v-model="email"
-            autocomplete="email"
-            placeholder="example@email.com"
-          />
+          <input v-model="email" type="email" autocomplete="email" :disabled="loading" />
         </label>
 
-        <button type="submit" class="button" :disabled="loading">
-          <span v-if="loading">Đang gửi OTP...</span>
-          <span v-else>Tiếp tục</span>
+        <button class="btn" type="submit" :disabled="loading || !email.trim()">
+          {{ loading ? 'Đang gửi...' : 'Gửi mã OTP' }}
         </button>
 
-        <p class="success" v-if="successMessage">
-          {{ successMessage }}
-        </p>
-
-        <p class="error" v-else-if="error">
-          {{ error }}
-        </p>
-
-        <p class="auth-footer">
-          Quay về
-          <router-link to="/login">Đăng nhập</router-link>
-        </p>
+        <p v-if="message" class="success">{{ message }}</p>
+        <p v-if="error" class="error">{{ error }}</p>
       </form>
+
+      <p class="switch-link">
+        Đã có mã OTP?
+        <router-link to="/reset-password">Đặt lại mật khẩu</router-link>
+      </p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { authApi } from '@/services/api'
 
-const router = useRouter()
-
 const email = ref('')
-const successMessage = ref('')
-const error = ref('')
 const loading = ref(false)
+const message = ref('')
+const error = ref('')
 
-async function handleForgotPassword() {
-  error.value = ''
-  successMessage.value = ''
-
-  const trimmedEmail = email.value.trim()
-
-  if (!trimmedEmail) {
-    error.value = 'Vui lòng nhập email.'
-    return
-  }
-
+async function submit() {
   loading.value = true
+  message.value = ''
+  error.value = ''
 
   try {
-    await authApi.forgotPassword({
-      email: trimmedEmail,
-    })
-
-    successMessage.value =
-      'OTP đã được gửi. Đang chuyển sang trang đặt lại mật khẩu...'
-
-    setTimeout(() => {
-      router.push({
-        path: '/reset-password',
-        query: {
-          email: trimmedEmail,
-        },
-      })
-    }, 1200)
-  } catch (err: any) {
-    error.value =
-      err?.response?.data?.message ||
-      err?.message ||
-      'Không gửi được yêu cầu.'
+    await authApi.forgotPassword({ email: email.value.trim() })
+    message.value = 'Mã OTP đã được gửi đến email của bạn.'
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Không gửi được mã OTP.'
   } finally {
     loading.value = false
   }
@@ -96,84 +56,54 @@ async function handleForgotPassword() {
 .auth-page {
   display: grid;
   place-items: center;
-  min-height: 70vh;
-  padding: 1rem;
+  min-height: calc(100vh - 58px);
+  padding: 24px;
 }
 
-.auth-card {
-  width: min(420px, 100%);
-  background: #111827;
-  border: 1px solid #334155;
-  border-radius: 1rem;
-  padding: 2rem;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+.auth-panel {
+  width: min(450px, 100%);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
-.auth-card h2 {
-  margin-bottom: 0.5rem;
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 28px;
+}
+
+.subtitle,
+.switch-link {
+  color: var(--muted);
 }
 
 .subtitle {
-  color: #94a3b8;
-  margin-bottom: 1.5rem;
-  line-height: 1.5;
+  margin: 8px 0 22px;
 }
 
-label {
-  display: block;
-  margin-bottom: 1rem;
-  color: #cbd5e1;
+.auth-form {
+  display: grid;
+  gap: 16px;
 }
 
-input {
-  width: 100%;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #e2e8f0;
-  padding: 0.85rem 1rem;
-  margin-top: 0.45rem;
-  border-radius: 0.75rem;
-  outline: none;
+.switch-link {
+  margin: 20px 0 0;
+  text-align: center;
 }
 
-input:focus {
-  border-color: #2563eb;
-}
-
-.button {
-  width: 100%;
-  margin-top: 1rem;
-  padding: 0.95rem;
-  border: none;
-  border-radius: 0.85rem;
-  background: #2563eb;
-  color: white;
-  font-weight: 700;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.button:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.button:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.auth-footer {
-  margin-top: 1rem;
-  color: #94a3b8;
-}
-
-.success {
-  color: #4ade80;
-  margin-top: 1rem;
-}
-
+.success,
 .error {
-  color: #f87171;
-  margin-top: 1rem;
+  margin: 0;
 }
 </style>

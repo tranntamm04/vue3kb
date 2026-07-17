@@ -1,81 +1,119 @@
 <template>
   <header class="site-header">
-    <div class="brand">
-      <h1>Kanban Manager</h1>
-    </div>
+    <router-link class="brand" to="/workspaces" aria-label="Kanban Home">
+      <span class="brand-mark">K</span>
+      <span>Kanban</span>
+    </router-link>
 
-    <div class="nav-right" v-if="auth.isAuthenticated">
-      <button class="notification-button" :class="{ 'has-unread': notifications.unreadCount > 0 }" @click="toggleNotifications" type="button">
-        <span class="bell">🔔</span>
-        <span v-if="notifications.unreadCount > 0" class="badge">{{ notifications.unreadCount }}</span>
-      </button>
-      <div class="notification-panel" v-if="showNotifications">
-        <div class="notification-panel-header">
-          <span>Thông báo</span>
-          <button type="button" class="close-button" @click="showNotifications = false">×</button>
-        </div>
-        <div v-if="notifications.loading" class="notification-loading">Đang tải...</div>
-        <div v-else-if="notifications.notifications.length === 0" class="notification-empty">
-          Chưa có thông báo mới
-        </div>
-        <div class="notification-list">
-          <div
-            v-for="notification in notifications.notifications"
-            :key="notification.id"
-            :class="['notification-item', { unread: !notification.isRead }]"
-          >
-            <p>{{ notification.message }}</p>
-            <div class="notification-meta">
-              <span>{{ formatDate(notification.createdAt) }}</span>
-              <button
-                v-if="!notification.isRead"
-                class="mark-read"
-                type="button"
-                @click="markRead(notification.id)"
-              >
-                Đã đọc
-              </button>
-            </div>
+    <div v-if="auth.isAuthenticated" class="nav-right">
+      <div ref="notificationWrap" class="notification-wrap">
+        <button
+          class="icon-btn notification-button"
+          :class="{ unread: notifications.unreadCount > 0 }"
+          type="button"
+          title="Thông báo"
+          @click="toggleNotifications"
+        >
+          N
+          <span v-if="notifications.unreadCount > 0" class="badge">
+            {{ notifications.unreadCount }}
+          </span>
+        </button>
+
+        <div v-if="showNotifications" class="notification-panel">
+          <div class="notification-panel-header">
+            <strong>Thông báo</strong>
+            <button class="icon-btn" type="button" title="Đóng" @click="showNotifications = false">
+              x
+            </button>
+          </div>
+
+          <div v-if="notifications.loading" class="notification-state">
+            <div class="spinner" />
+            <span>Đang tải thông báo...</span>
+          </div>
+
+          <div v-else-if="notifications.notifications.length === 0" class="notification-state">
+            Chưa có thông báo mới
+          </div>
+
+          <div v-else class="notification-list">
+            <article
+              v-for="notification in notifications.notifications"
+              :key="notification.id"
+              :class="['notification-item', { unread: !notification.isRead }]"
+              role="button"
+              tabindex="0"
+              @click="readNotification(notification.id)"
+              @keydown.enter.prevent="readNotification(notification.id)"
+              @keydown.space.prevent="readNotification(notification.id)"
+            >
+              <p>{{ notification.message }}</p>
+              <div class="notification-meta">
+                <span>{{ formatDate(notification.createdAt) }}</span>
+                <div class="notification-actions">
+                  <button
+                    v-if="notification.workspaceId"
+                    type="button"
+                    class="mark-read"
+                    @click.stop="openWorkspace(notification.workspaceId, notification.id)"
+                  >
+                    Mở workspace
+                  </button>
+                </div>
+              </div>
+            </article>
           </div>
         </div>
       </div>
 
-      <span>Xin chào, {{ auth.username }}</span>
-      <button type="button" class="button button-secondary" @click="logout">Đăng xuất</button>
+      <span class="username">{{ auth.username }}</span>
+      <button type="button" class="btn secondary" @click="logout">Đăng xuất</button>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notifications'
 
 const auth = useAuthStore()
 const router = useRouter()
-const showNotifications = ref(false)
 const notifications = useNotificationStore()
-let notificationInterval: number | null = null
+const showNotifications = ref(false)
+const notificationWrap = ref<HTMLElement | null>(null)
 
-onMounted(async () => {
+onMounted(() => {
+  document.addEventListener('pointerdown', closeNotificationsOnOutsideClick)
+
   if (auth.isAuthenticated) {
-    await notifications.loadNotifications()
-    // Polling mỗi 30 giây để load notifications mới
-    notificationInterval = window.setInterval(async () => {
-      await notifications.loadNotifications()
-    }, 30000)
+    notifications.connectRealtime()
   }
 })
 
 onUnmounted(() => {
-  if (notificationInterval) {
-    clearInterval(notificationInterval)
-  }
+  document.removeEventListener('pointerdown', closeNotificationsOnOutsideClick)
+  notifications.disconnectRealtime()
 })
+
+watch(
+  () => auth.isAuthenticated,
+  (isAuthenticated) => {
+    if (isAuthenticated) {
+      notifications.connectRealtime()
+      return
+    }
+
+    notifications.clear()
+    showNotifications.value = false
+  },
+)
 
 function logout() {
   auth.clearSession()
+  notifications.clear()
   router.push('/login')
 }
 
@@ -83,8 +121,26 @@ function toggleNotifications() {
   showNotifications.value = !showNotifications.value
 }
 
-async function markRead(notificationId: number) {
+function closeNotificationsOnOutsideClick(event: PointerEvent) {
+  if (!showNotifications.value) return
+
+  const target = event.target
+  if (target instanceof Node && notificationWrap.value?.contains(target)) return
+
+  showNotifications.value = false
+}
+
+async function readNotification(notificationId: number) {
+  const notification = notifications.notifications.find((item) => item.id === notificationId)
+  if (!notification || notification.isRead) return
+
   await notifications.markAsRead(notificationId)
+}
+
+async function openWorkspace(workspaceId: number, notificationId: number) {
+  await readNotification(notificationId)
+  showNotifications.value = false
+  router.push({ path: '/workspaces', query: { workspaceId: String(workspaceId) } })
 }
 
 function formatDate(input: string) {
@@ -99,160 +155,189 @@ function formatDate(input: string) {
 
 <style scoped>
 .site-header {
-  background: #0f172a;
-  color: #f8fafc;
-  padding: 1.1rem 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  position: relative;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 58px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
 }
 
-.brand h1 {
-  margin: 0;
-  font-size: 1.4rem;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-strong);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
 }
 
 .nav-right {
+  position: relative;
   display: flex;
-  gap: 0.9rem;
   align-items: center;
-  color: #cbd5e1;
+  gap: 12px;
+}
+
+.notification-wrap {
   position: relative;
 }
 
 .notification-button {
-  background: transparent;
-  border: 1px solid rgba(148, 163, 184, 0.6);
-  color: #cbd5e1;
-  padding: 0.7rem 0.9rem;
-  border-radius: 0.75rem;
-  cursor: pointer;
   position: relative;
-  transition: all 0.2s ease;
+  font-weight: 800;
 }
 
-.notification-button:hover {
-  background: rgba(148, 163, 184, 0.1);
-  border-color: #60a5fa;
-}
-
-.notification-button.has-unread {
-  animation: notificationPulse 2s infinite;
-}
-
-.bell {
-  font-size: 1rem;
+.notification-button.unread {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .badge {
   position: absolute;
-  top: 4px;
-  right: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
+  top: -5px;
+  right: -5px;
+  display: inline-grid;
+  min-width: 18px;
   height: 18px;
-  background: #ef4444;
+  place-items: center;
+  padding: 0 5px;
   border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
   font-size: 11px;
-  color: white;
 }
 
 .notification-panel {
   position: absolute;
+  top: 44px;
   right: 0;
-  top: 64px;
-  width: min(360px, calc(100vw - 40px));
-  background: #0f172a;
-  border: 1px solid #1c2333;
-  border-radius: 16px;
-  box-shadow: 0 20px 68px rgba(0, 0, 0, 0.35);
-  z-index: 20;
+  width: min(420px, calc(100vw - 28px));
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
 }
 
 .notification-panel-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid #1c2333;
-  font-weight: 600;
+  border-bottom: 1px solid var(--border);
 }
 
-.close-button {
-  background: transparent;
-  border: none;
-  color: #cbd5e1;
-  font-size: 18px;
-  cursor: pointer;
+.notification-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 120px;
+  padding: 18px;
+  color: var(--muted);
 }
 
-.notification-loading,
-.notification-empty {
-  padding: 16px;
-  color: #94a3b8;
+.notification-state .spinner {
+  width: 22px;
+  height: 22px;
 }
 
 .notification-list {
-  max-height: 280px;
-  overflow-y: auto;
+  max-height: 340px;
+  overflow: auto;
 }
 
 .notification-item {
   padding: 14px 16px;
-  border-bottom: 1px solid #1c2333;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.notification-item:last-child {
+  border-bottom: 0;
+}
+
+.notification-item:hover,
+.notification-item:focus-visible {
+  background: var(--surface-soft);
+  outline: none;
 }
 
 .notification-item.unread {
-  background: rgba(37, 99, 235, 0.08);
+  background: #eff6ff;
+}
+
+.notification-item.unread:hover,
+.notification-item.unread:focus-visible {
+  background: #dbeafe;
 }
 
 .notification-item p {
-  margin: 0 0 8px 0;
-  color: #e2e8f0;
-  font-size: 14px;
+  margin: 0 0 10px;
+  color: var(--text);
+  line-height: 1.45;
 }
 
 .notification-meta {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  color: var(--muted);
   font-size: 12px;
-  color: #94a3b8;
+}
+
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .mark-read {
+  border: 0;
   background: transparent;
-  border: none;
-  color: #60a5fa;
-  cursor: pointer;
+  color: var(--accent);
+  font-weight: 700;
 }
 
-.button-secondary {
-  border: 1px solid rgba(148, 163, 184, 0.9);
-  background: transparent;
-  color: #cbd5e1;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.65rem;
-  cursor: pointer;
+.username {
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.button-secondary:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-@keyframes notificationPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+@media (max-width: 640px) {
+  .site-header {
+    padding: 0 12px;
   }
-  50% {
-    transform: scale(1.05);
-    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+
+  .username {
+    display: none;
   }
 }
 </style>

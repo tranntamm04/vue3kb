@@ -43,6 +43,7 @@ export interface Task {
   position: number
   columnId: number
   assigneeId?: number | null
+  createdById?: number | null
   dueDate?: string | null
 }
 
@@ -75,6 +76,13 @@ export interface InviteRequest {
   role: string
 }
 
+export interface InviteResponse {
+  email: string
+  role: string
+  inviteUrl: string
+  emailSent: boolean
+}
+
 export interface WorkspaceMember {
   id: number
   username: string
@@ -87,6 +95,8 @@ export interface Notification {
   message: string
   isRead: boolean
   createdAt: string
+  taskId?: number | null
+  workspaceId?: number | null
 }
 
 export interface Comment {

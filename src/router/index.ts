@@ -1,12 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
-import WorkspaceListView from '@/views/WorkspaceListView.vue'
-import ProjectBoardView from '@/views/ProjectBoardView.vue'
-import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
-import ResetPasswordView from '@/views/ResetPasswordView.vue'
-import AcceptInviteView from '@/views/AcceptInviteView.vue'
+import { useUiStore } from '@/stores/ui'
+
+const LoginView = () => import('@/views/LoginView.vue')
+const RegisterView = () => import('@/views/RegisterView.vue')
+const WorkspaceListView = () => import('@/views/WorkspaceListView.vue')
+const ProjectBoardView = () => import('@/views/ProjectBoardView.vue')
+const ForgotPasswordView = () => import('@/views/ForgotPasswordView.vue')
+const ResetPasswordView = () => import('@/views/ResetPasswordView.vue')
+const AcceptInviteView = () => import('@/views/AcceptInviteView.vue')
 
 const routes = [
   { path: '/', redirect: '/workspaces' },
@@ -27,15 +29,25 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
-  const isAuthenticated = auth.isAuthenticated
+  const ui = useUiStore()
 
-  if (to.meta.requiresAuth && !isAuthenticated) {
+  ui.beginRoute()
+
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  if ((to.path === '/login' || to.path === '/register') && isAuthenticated) {
+  if ((to.path === '/login' || to.path === '/register') && auth.isAuthenticated) {
     return '/workspaces'
   }
+})
+
+router.afterEach(() => {
+  useUiStore().endRoute()
+})
+
+router.onError(() => {
+  useUiStore().endRoute()
 })
 
 export default router

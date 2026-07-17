@@ -1,230 +1,204 @@
 <template>
   <section class="workspace-page">
-    <div class="workspace-container">
-      <aside class="workspace-sidebar">
-        <div class="sidebar-header">
-          <h2>Workspaces</h2>
-          <button class="create-workspace-btn" @click="showCreateWorkspaceModal = true">
-            <span>+</span> Tạo mới
-          </button>
+    <aside class="workspace-sidebar">
+      <div class="sidebar-top">
+        <div>
+          <p class="eyebrow">Workspace</p>
+          <h2>{{ board.workspaces.length }} không gian</h2>
         </div>
+        <button class="icon-btn" type="button" title="Tạo workspace" @click="openCreateWorkspace">+</button>
+      </div>
 
-        <div v-if="board.loading && !board.workspaces.length" class="loading-state">
-          <div class="spinner"></div>
-          <p>Đang tải workspaces...</p>
-        </div>
+      <div v-if="board.loading && !board.workspaces.length" class="loading-state compact">
+        <div class="spinner" />
+        <span>Đang tải workspace...</span>
+      </div>
 
-        <div v-else-if="board.workspaces.length === 0" class="empty-state">
-          <p>Chưa có workspace nào</p>
-          <button class="btn-secondary" @click="showCreateWorkspaceModal = true">
-            Tạo workspace đầu tiên
-          </button>
-        </div>
+      <div v-else-if="board.workspaces.length === 0" class="empty-state compact">
+        <strong>Chưa có workspace</strong>
+        <button class="btn" type="button" @click="openCreateWorkspace">Tạo workspace</button>
+      </div>
 
-        <div v-else class="workspace-list">
-          <div
-            v-for="workspace in board.workspaces"
-            :key="workspace.id"
-            :class="['workspace-item', { active: workspace.id === board.selectedWorkspaceId }]"
-            @click="selectWorkspace(workspace.id)"
-          >
-            <div class="workspace-icon">
-              {{ getWorkspaceIcon(workspace.name) }}
-            </div>
-            <div class="workspace-info">
-              <div class="workspace-name">{{ workspace.name }}</div>
-              <div class="workspace-date">{{ formatRelativeTime(workspace.createdAt) }}</div>
-            </div>
+      <nav v-else class="workspace-list" aria-label="Danh sách workspace">
+        <button
+          v-for="workspace in board.workspaces"
+          :key="workspace.id"
+          :class="['workspace-item', { active: workspace.id === board.selectedWorkspaceId }]"
+          type="button"
+          @click="selectWorkspace(workspace.id)"
+        >
+          <span class="workspace-avatar">{{ initialOf(workspace.name) }}</span>
+          <span class="workspace-copy">
+            <strong>{{ workspace.name }}</strong>
+            <small>{{ formatRelativeTime(workspace.createdAt) }}</small>
+          </span>
+        </button>
+      </nav>
+    </aside>
+
+    <main class="workspace-main">
+      <div v-if="!board.selectedWorkspaceId" class="welcome-state">
+        <span class="welcome-mark">K</span>
+        <h1>Chọn workspace để bắt đầu</h1>
+        <p>Danh sách dự án, thành viên và lời mời sẽ hiển thị tại đây.</p>
+      </div>
+
+      <template v-else>
+        <header class="main-header">
+          <div>
+            <p class="eyebrow">Đang làm việc trong</p>
+            <h1>{{ currentWorkspace?.name || 'Workspace' }}</h1>
+            <p class="header-subtitle">
+              {{ board.projects.length }} dự án, vai trò {{ roleLabel(currentWorkspaceRole) }}
+            </p>
           </div>
-        </div>
-      </aside>
 
-      <main class="workspace-main">
-        <div v-if="!board.selectedWorkspaceId" class="welcome-state">
-          <div class="welcome-icon">🏢</div>
-          <h3>Chọn một workspace</h3>
-          <p>Chọn workspace từ danh sách bên trái để xem và quản lý dự án</p>
+          <div class="main-actions">
+            <button class="btn secondary" type="button" @click="openMembersModal">Thành viên</button>
+            <button v-if="canManageWorkspace" class="btn secondary" type="button" @click="openInviteModal">Mời</button>
+            <button v-if="canDeleteWorkspace" class="btn danger" type="button" @click="openDeleteWorkspaceConfirm">Xóa workspace</button>
+            <button v-if="canManageWorkspace" class="btn" type="button" @click="openCreateProject">Dự án mới</button>
+          </div>
+        </header>
+
+        <div v-if="board.loading && !board.projects.length" class="loading-state">
+          <div class="spinner" />
+          <span>Đang tải dự án...</span>
         </div>
 
-        <template v-else>
-          <div class="main-header">
-            <div>
-              <div class="header-info">
-                <h2>
-                  {{ currentWorkspace?.name || 'Workspace' }}
-                  <span class="project-count">{{ board.projects.length }} dự án</span>
-                </h2>
-                <p>Quản lý dự án Kanban trong workspace này</p>
+        <div v-else-if="board.projects.length === 0" class="empty-state">
+          <strong>Workspace này chưa có dự án</strong>
+          <span>Tạo dự án đầu tiên để mở board Kanban.</span>
+          <button v-if="canManageWorkspace" class="btn" type="button" @click="openCreateProject">Tạo dự án</button>
+          <span v-else>Bạn có thể xem workspace này, nhưng chỉ owner hoặc admin mới tạo dự án.</span>
+        </div>
+
+        <div v-else class="projects-grid">
+          <article v-for="project in board.projects" :key="project.id" class="project-card">
+            <router-link :to="`/projects/${project.id}`" class="project-link">
+              <div class="project-card-top">
+                <span class="project-avatar">{{ initialOf(project.name) }}</span>
+                <span :class="['status-pill', statusClass(project.status)]">{{ statusLabel(project.status) }}</span>
               </div>
-              <div class="workspace-actions">
-                <button class="btn-secondary" type="button" @click="openMembersModal">
-                  Thành viên
-                </button>
-                <button class="btn-secondary" type="button" @click="showInviteModal = true">
-                  Mời thành viên
-                </button>
-                <button class="btn-secondary danger" type="button" @click="confirmDeleteWorkspace">
-                  Xóa workspace
-                </button>
-              </div>
-            </div>
-
-            <button class="create-project-btn" @click="showCreateProjectModal = true">
-              <span>+</span> Dự án mới
-            </button>
-          </div>
-
-          <div v-if="board.loading && !board.projects.length" class="loading-state">
-            <div class="spinner"></div>
-            <p>Đang tải dự án...</p>
-          </div>
-
-          <div v-else-if="board.projects.length === 0" class="empty-state">
-            <div class="empty-icon">📁</div>
-            <p>Chưa có dự án nào</p>
-            <button class="btn-primary" @click="showCreateProjectModal = true">
-              Tạo dự án đầu tiên
-            </button>
-          </div>
-
-          <div v-else class="projects-grid">
-            <router-link
-              v-for="project in board.projects"
-              :key="project.id"
-              :to="`/projects/${project.id}`"
-              class="project-card"
-            >
-              <div class="project-header">
-                <div class="project-icon">{{ getProjectIcon(project.name) }}</div>
-                <div class="project-status" :class="getStatusClass(project.status)">
-                  {{ project.status || 'Active' }}
-                </div>
-              </div>
-              <h4 class="project-name">{{ project.name }}</h4>
+              <h2>{{ project.name }}</h2>
+              <p>Mở bảng công việc</p>
             </router-link>
-          </div>
-        </template>
-      </main>
-    </div>
+            <div v-if="canManageWorkspace" class="project-actions">
+              <button class="btn secondary" type="button" @click="openEditProject(project)">Sửa</button>
+              <button
+                v-if="project.status !== 'ARCHIVED'"
+                class="btn secondary"
+                type="button"
+                @click="openArchiveProjectConfirm(project)"
+              >
+                Lưu trữ
+              </button>
+              <button class="btn danger" type="button" @click="openDeleteProjectConfirm(project)">Xóa</button>
+            </div>
+          </article>
+        </div>
+      </template>
+    </main>
 
-    <div
-      v-if="showCreateWorkspaceModal"
-      class="modal-overlay"
-      @click.self="showCreateWorkspaceModal = false"
-    >
+    <div v-if="showCreateWorkspaceModal" class="modal-overlay" @click.self="closeCreateWorkspace">
       <div class="modal">
         <div class="modal-header">
-          <h3>Tạo workspace mới</h3>
-          <button class="modal-close" @click="showCreateWorkspaceModal = false">×</button>
+          <h3>Tạo workspace</h3>
+          <button class="icon-btn" type="button" title="Đóng" @click="closeCreateWorkspace">x</button>
         </div>
         <form @submit.prevent="createWorkspace">
           <div class="modal-body">
-            <label>Tên workspace</label>
-            <input
-              v-model="newWorkspace"
-              type="text"
-              placeholder="Ví dụ: Công ty ABC, Dự án XYZ..."
-              autofocus
-            />
+            <label class="field">
+              Tên workspace
+              <input v-model="newWorkspace" type="text" placeholder="Ví dụ: Product Team" autofocus />
+            </label>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn-secondary" @click="showCreateWorkspaceModal = false">
-              Hủy
-            </button>
-            <button type="submit" class="btn-primary" :disabled="!newWorkspace.trim()">
-              Tạo workspace
-            </button>
+            <button class="btn secondary" type="button" @click="closeCreateWorkspace">Hủy</button>
+            <button class="btn" type="submit" :disabled="!newWorkspace.trim()">Tạo</button>
           </div>
         </form>
       </div>
     </div>
 
-    <div
-      v-if="showCreateProjectModal"
-      class="modal-overlay"
-      @click.self="showCreateProjectModal = false"
-    >
+    <div v-if="showCreateProjectModal" class="modal-overlay" @click.self="closeCreateProject">
       <div class="modal">
         <div class="modal-header">
-          <h3>Tạo dự án mới</h3>
-          <button class="modal-close" @click="showCreateProjectModal = false">×</button>
+          <h3>{{ editingProject ? 'Sửa dự án' : 'Tạo dự án' }}</h3>
+          <button class="icon-btn" type="button" title="Đóng" @click="closeCreateProject">x</button>
         </div>
-        <form @submit.prevent="createProject">
+        <form @submit.prevent="saveProject">
           <div class="modal-body">
-            <label>Tên dự án</label>
-            <input
-              v-model="newProject"
-              type="text"
-              placeholder="Ví dụ: Website, Mobile App, Backend..."
-              autofocus
-            />
+            <label class="field">
+              Tên dự án
+              <input v-model="projectName" type="text" placeholder="Ví dụ: Website launch" autofocus />
+            </label>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn-secondary" @click="showCreateProjectModal = false">
-              Hủy
-            </button>
-            <button type="submit" class="btn-primary" :disabled="!newProject.trim()">
-              Tạo dự án
+            <button class="btn secondary" type="button" @click="closeCreateProject">Hủy</button>
+            <button class="btn" type="submit" :disabled="!projectName.trim()">
+              {{ editingProject ? 'Lưu' : 'Tạo' }}
             </button>
           </div>
         </form>
       </div>
     </div>
 
-    <div
-      v-if="showInviteModal"
-      class="modal-overlay"
-      @click.self="showInviteModal = false"
-    >
+    <div v-if="showInviteModal" class="modal-overlay" @click.self="closeInviteModal">
       <div class="modal">
         <div class="modal-header">
           <h3>Mời thành viên</h3>
-          <button class="modal-close" @click="showInviteModal = false">×</button>
+          <button class="icon-btn" type="button" title="Đóng" @click="closeInviteModal">x</button>
         </div>
         <form @submit.prevent="inviteMember">
           <div class="modal-body">
-            <label>Email người dùng</label>
-            <input v-model="inviteEmail" type="email" placeholder="example@domain.com" autofocus />
-            <label>Vai trò</label>
-            <select v-model="inviteRole">
-              <option value="MEMBER">Thành viên</option>
-              <option value="ADMIN">Quản trị</option>
-              <option value="OWNER">Chủ sở hữu</option>
-            </select>
-            <p class="modal-note">Lời mời sẽ được gửi tới email và người nhận sẽ có thể tham gia workspace.</p>
-            <p class="success" v-if="inviteMessage">{{ inviteMessage }}</p>
-            <p class="error" v-else-if="workspaceActionError">{{ workspaceActionError }}</p>
+            <label class="field">
+              Email
+              <input v-model="inviteEmail" type="email" placeholder="name@company.com" autofocus />
+            </label>
+            <label class="field">
+              Vai trò
+              <select v-model="inviteRole">
+                <option value="MEMBER">Thành viên</option>
+                <option value="ADMIN">Quản trị</option>
+                <option value="OWNER">Chủ sở hữu</option>
+              </select>
+            </label>
+            <p v-if="inviteMessage" class="success">{{ inviteMessage }}</p>
+            <div v-if="inviteLink" class="invite-link-box">
+              <span>{{ inviteLink }}</span>
+              <button class="btn secondary" type="button" @click="copyInviteLink">
+                {{ inviteCopyMessage || 'Copy link' }}
+              </button>
+            </div>
+            <p v-if="workspaceActionError" class="error">{{ workspaceActionError }}</p>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn-secondary" @click="showInviteModal = false">
-              Hủy
-            </button>
-            <button type="submit" class="btn-primary" :disabled="!inviteEmail.trim()">
-              Gửi lời mời
+            <button class="btn secondary" type="button" @click="closeInviteModal">Hủy</button>
+            <button class="btn" type="submit" :disabled="inviteLoading || !inviteEmail.trim()">
+              {{ inviteLoading ? 'Đang gửi...' : 'Gửi lời mời' }}
             </button>
           </div>
         </form>
       </div>
     </div>
 
-    <div
-      v-if="showMembersModal"
-      class="modal-overlay"
-      @click.self="showMembersModal = false"
-    >
-      <div class="modal">
+    <div v-if="showMembersModal" class="modal-overlay" @click.self="showMembersModal = false">
+      <div class="modal members-modal">
         <div class="modal-header">
           <h3>Thành viên workspace</h3>
-          <button class="modal-close" @click="showMembersModal = false">×</button>
+          <button class="icon-btn" type="button" title="Đóng" @click="showMembersModal = false">x</button>
         </div>
         <div class="modal-body">
-          <div v-if="membersLoading" class="loading-state">
-            <div class="spinner"></div>
-            <p>Đang tải thành viên...</p>
+          <div v-if="membersLoading" class="loading-state compact">
+            <div class="spinner" />
+            <span>Đang tải thành viên...</span>
           </div>
-          <div v-else-if="workspaceMembers.length === 0" class="empty-state">
-            <p>Chưa có thành viên nào trong workspace</p>
+
+          <div v-else-if="workspaceMembers.length === 0" class="empty-state compact">
+            Chưa có thành viên nào
           </div>
+
           <table v-else class="members-table">
             <thead>
               <tr>
@@ -237,39 +211,79 @@
               <tr v-for="member in workspaceMembers" :key="member.id">
                 <td>{{ member.username }}</td>
                 <td>{{ member.email }}</td>
-                <td>{{ member.role }}</td>
+                <td>{{ roleLabel(member.role) }}</td>
               </tr>
             </tbody>
           </table>
-          <p class="error" v-if="workspaceActionError">{{ workspaceActionError }}</p>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" @click="showMembersModal = false">
-            Đóng
-          </button>
+
+          <p v-if="workspaceActionError" class="error">{{ workspaceActionError }}</p>
         </div>
       </div>
     </div>
 
+    <ConfirmDialog
+      :open="showDeleteWorkspaceConfirm"
+      title="Xóa workspace?"
+      message="Workspace, dự án và dữ liệu liên quan sẽ bị xóa. Hành động này không thể hoàn tác."
+      confirm-label="Xóa workspace"
+      loading-label="Đang xóa..."
+      danger
+      :loading="actionLoading"
+      @cancel="closeDeleteWorkspaceConfirm"
+      @confirm="confirmDeleteWorkspace"
+    />
+
+    <ConfirmDialog
+      :open="confirmAction === 'archive-project'"
+      title="Lưu trữ dự án?"
+      message="Dự án được lưu trữ sẽ không cho phép tạo, sửa hoặc di chuyển task."
+      confirm-label="Lưu trữ"
+      loading-label="Đang lưu trữ..."
+      :loading="actionLoading"
+      @cancel="closeProjectConfirm"
+      @confirm="confirmArchiveProject"
+    />
+
+    <ConfirmDialog
+      :open="confirmAction === 'delete-project'"
+      title="Xóa dự án?"
+      message="Toàn bộ cột, task, bình luận và thông báo liên quan đến dự án này sẽ bị xóa."
+      confirm-label="Xóa dự án"
+      loading-label="Đang xóa..."
+      danger
+      :loading="actionLoading"
+      @cancel="closeProjectConfirm"
+      @confirm="confirmDeleteProject"
+    />
+
     <div v-if="board.error" class="toast-error">
-      {{ board.error }}
-      <button @click="board.resetError()">×</button>
+      <span>{{ board.error }}</span>
+      <button type="button" @click="board.resetError()">x</button>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useBoardStore } from '@/stores/board'
+import { useAuthStore } from '@/stores/auth'
 import { workspaceApi } from '@/services/api'
 import { useNotificationStore } from '@/stores/notifications'
-import type { WorkspaceMember } from '@/types'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import type { Project, WorkspaceMember } from '@/types'
 
 const board = useBoardStore()
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const notifications = useNotificationStore()
 
 const newWorkspace = ref('')
-const newProject = ref('')
+const projectName = ref('')
+const editingProject = ref<Project | null>(null)
+const pendingProject = ref<Project | null>(null)
+const confirmAction = ref<'archive-project' | 'delete-project' | ''>('')
 const showCreateWorkspaceModal = ref(false)
 const showCreateProjectModal = ref(false)
 const showInviteModal = ref(false)
@@ -277,26 +291,48 @@ const showMembersModal = ref(false)
 const inviteEmail = ref('')
 const inviteRole = ref('MEMBER')
 const inviteMessage = ref('')
+const inviteLink = ref('')
+const inviteCopyMessage = ref('')
+const inviteLoading = ref(false)
 const workspaceActionError = ref('')
 const workspaceMembers = ref<WorkspaceMember[]>([])
 const membersLoading = ref(false)
+const showDeleteWorkspaceConfirm = ref(false)
+const actionLoading = ref(false)
 
-const currentWorkspace = computed(() => {
-  return board.workspaces.find((w) => w.id === board.selectedWorkspaceId)
-})
+const currentWorkspace = computed(() =>
+  board.workspaces.find((workspace) => workspace.id === board.selectedWorkspaceId),
+)
+
+const currentMember = computed(() =>
+  workspaceMembers.value.find((member) => member.username === auth.username),
+)
+
+const currentWorkspaceRole = computed(() => currentMember.value?.role ?? '')
+const canManageWorkspace = computed(() => ['OWNER', 'ADMIN'].includes(currentWorkspaceRole.value))
+const canDeleteWorkspace = computed(() => currentWorkspaceRole.value === 'OWNER')
 
 onMounted(async () => {
   await board.loadWorkspaces()
 
-  const firstWorkspace = board.workspaces[0]
-  if (firstWorkspace) {
-    board.selectedWorkspaceId = firstWorkspace.id
-    await board.loadProjects(firstWorkspace.id)
+  const requestedWorkspaceId = Number(route.query.workspaceId)
+  const requestedWorkspace = board.workspaces.find((workspace) => workspace.id === requestedWorkspaceId)
+  const fallbackWorkspace = requestedWorkspace ?? board.workspaces[0]
+
+  if (fallbackWorkspace) {
+    await selectWorkspace(fallbackWorkspace.id)
+  } else if (board.selectedWorkspaceId) {
+    await selectWorkspace(board.selectedWorkspaceId)
   }
 })
 
+function initialOf(name: string) {
+  return name.trim().charAt(0).toUpperCase() || 'K'
+}
+
 function formatDate(date: string) {
   if (!date) return 'Mới tạo'
+
   return new Intl.DateTimeFormat('vi-VN', {
     year: 'numeric',
     month: '2-digit',
@@ -306,679 +342,572 @@ function formatDate(date: string) {
 
 function formatRelativeTime(date: string) {
   if (!date) return 'Mới tạo'
-  const created = new Date(date)
-  const now = new Date()
-  const diffDays = Math.floor((now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24))
 
-  if (diffDays === 0) return 'Hôm nay'
+  const created = new Date(date)
+  const diffDays = Math.floor((Date.now() - created.getTime()) / 86400000)
+
+  if (diffDays <= 0) return 'Hôm nay'
   if (diffDays === 1) return 'Hôm qua'
   if (diffDays < 7) return `${diffDays} ngày trước`
   return formatDate(date)
 }
 
-function getWorkspaceIcon(name: string) {
-  return name.charAt(0).toUpperCase()
+function statusLabel(status: string) {
+  const normalized = status?.toLowerCase()
+  if (normalized === 'archived') return 'Đã lưu trữ'
+  if (normalized === 'completed') return 'Hoàn thành'
+  return 'Đang chạy'
 }
 
-function getProjectIcon(name: string) {
-  return name.charAt(0).toUpperCase()
-}
-
-function getStatusClass(status: string) {
-  const statusMap: Record<string, string> = {
-    active: 'status-active',
-    completed: 'status-completed',
-    archived: 'status-archived',
-  }
-  return statusMap[status?.toLowerCase()] || 'status-active'
+function statusClass(status: string) {
+  const normalized = status?.toLowerCase()
+  if (normalized === 'archived') return 'archived'
+  if (normalized === 'completed') return 'completed'
+  return 'active'
 }
 
 async function selectWorkspace(workspaceId: number) {
-  if (board.selectedWorkspaceId === workspaceId) return
-  board.selectedWorkspaceId = workspaceId
-  newProject.value = ''
+  if (board.selectedWorkspaceId === workspaceId && board.projects.length && workspaceMembers.value.length) return
+
   await board.loadProjects(workspaceId)
+  await loadWorkspaceMembers(workspaceId)
 }
 
-async function createWorkspace() {
-  if (!newWorkspace.value.trim()) return
-  await board.createWorkspace(newWorkspace.value)
+function openCreateWorkspace() {
   newWorkspace.value = ''
+  showCreateWorkspaceModal.value = true
+}
+
+function closeCreateWorkspace() {
   showCreateWorkspaceModal.value = false
 }
 
-async function createProject() {
-  if (!newProject.value.trim() || !board.selectedWorkspaceId) return
+async function createWorkspace() {
+  const workspace = await board.createWorkspace(newWorkspace.value)
+  newWorkspace.value = ''
+  showCreateWorkspaceModal.value = false
 
-  await board.createProject({
-    name: newProject.value,
-    workspaceId: board.selectedWorkspaceId,
-  })
+  if (workspace) {
+    await selectWorkspace(workspace.id)
+  }
+}
 
-  newProject.value = ''
+function openCreateProject() {
+  if (!canManageWorkspace.value) return
+  editingProject.value = null
+  projectName.value = ''
+  showCreateProjectModal.value = true
+}
+
+function openEditProject(project: Project) {
+  if (!canManageWorkspace.value) return
+  editingProject.value = project
+  projectName.value = project.name
+  showCreateProjectModal.value = true
+}
+
+function closeCreateProject() {
   showCreateProjectModal.value = false
+}
+
+async function saveProject() {
+  if (!board.selectedWorkspaceId || !canManageWorkspace.value) return
+
+  if (editingProject.value) {
+    await board.updateProject(editingProject.value.id, projectName.value)
+    showCreateProjectModal.value = false
+    return
+  }
+
+  const project = await board.createProject({ name: projectName.value, workspaceId: board.selectedWorkspaceId })
+  if (!project) return
+
+  projectName.value = ''
+  showCreateProjectModal.value = false
+  router.push(`/projects/${project.id}`)
+}
+
+function openInviteModal() {
+  if (!canManageWorkspace.value) return
+
+  inviteEmail.value = ''
+  inviteRole.value = 'MEMBER'
+  inviteMessage.value = ''
+  inviteLink.value = ''
+  inviteCopyMessage.value = ''
+  workspaceActionError.value = ''
+  showInviteModal.value = true
+}
+
+function closeInviteModal() {
+  if (inviteLoading.value) return
+  showInviteModal.value = false
+}
+
+async function inviteMember() {
+  if (!inviteEmail.value.trim() || !board.selectedWorkspaceId) return
+
+  workspaceActionError.value = ''
+  inviteMessage.value = ''
+  inviteLink.value = ''
+  inviteCopyMessage.value = ''
+  inviteLoading.value = true
+
+  try {
+    const response = await workspaceApi.inviteUser(board.selectedWorkspaceId, {
+      email: inviteEmail.value.trim(),
+      role: inviteRole.value,
+    })
+
+    inviteLink.value = response.inviteUrl
+    inviteMessage.value = response.emailSent
+      ? 'Lời mời đã được gửi qua email.'
+      : 'Lời mời đã được tạo nhưng email chưa gửi được. Bạn có thể copy link bên dưới để gửi thủ công.'
+    inviteEmail.value = ''
+    inviteRole.value = 'MEMBER'
+    await notifications.refreshNotifications()
+  } catch (error) {
+    workspaceActionError.value = error instanceof Error ? error.message : 'Không gửi được lời mời.'
+  } finally {
+    inviteLoading.value = false
+  }
+}
+
+async function copyInviteLink() {
+  if (!inviteLink.value) return
+
+  await navigator.clipboard.writeText(inviteLink.value)
+  inviteCopyMessage.value = 'Đã copy'
+  window.setTimeout(() => {
+    inviteCopyMessage.value = ''
+  }, 1500)
 }
 
 async function openMembersModal() {
   if (!board.selectedWorkspaceId) return
+
   showMembersModal.value = true
+  await loadWorkspaceMembers(board.selectedWorkspaceId)
+}
+
+async function loadWorkspaceMembers(workspaceId: number) {
   workspaceActionError.value = ''
-  membersLoading.value = true
+  membersLoading.value = showMembersModal.value
 
   try {
-    workspaceMembers.value = await workspaceApi.getMembers(board.selectedWorkspaceId)
+    workspaceMembers.value = await workspaceApi.getMembers(workspaceId)
   } catch (error) {
+    workspaceMembers.value = []
     workspaceActionError.value = error instanceof Error ? error.message : 'Không tải được thành viên.'
   } finally {
     membersLoading.value = false
   }
 }
 
-async function inviteMember() {
-  if (!inviteEmail.value.trim() || !board.selectedWorkspaceId) return
-  workspaceActionError.value = ''
+function roleLabel(role: string) {
+  if (role === 'OWNER') return 'Chủ sở hữu'
+  if (role === 'ADMIN') return 'Quản trị'
+  if (role === 'MEMBER') return 'Thành viên'
+  return 'đang tải'
+}
 
-  try {
-    await workspaceApi.inviteUser(board.selectedWorkspaceId, {
-      email: inviteEmail.value.trim(),
-      role: inviteRole.value,
-    })
-    inviteMessage.value = 'Lời mời đã được gửi.'
-    inviteEmail.value = ''
-    inviteRole.value = 'MEMBER'
-    // Refresh notifications để hiển thị nếu có user đã tồn tại
-    await notifications.refreshNotifications()
-  } catch (error) {
-    workspaceActionError.value = error instanceof Error ? error.message : 'Không gửi được lời mời.'
-  }
+function openDeleteWorkspaceConfirm() {
+  if (!board.selectedWorkspaceId || !canDeleteWorkspace.value) return
+  showDeleteWorkspaceConfirm.value = true
+}
+
+function closeDeleteWorkspaceConfirm() {
+  if (actionLoading.value) return
+  showDeleteWorkspaceConfirm.value = false
 }
 
 async function confirmDeleteWorkspace() {
-  if (!board.selectedWorkspaceId) return
+  if (!board.selectedWorkspaceId || !canDeleteWorkspace.value) return
 
-  const confirmed = confirm(
-    'Xác nhận xóa workspace này? Hành động không thể hoàn tác.'
-  )
+  actionLoading.value = true
+  try {
+    await board.deleteWorkspace(board.selectedWorkspaceId)
+    showDeleteWorkspaceConfirm.value = false
 
-  if (!confirmed) return
+    const firstWorkspace = board.workspaces[0]
+    if (firstWorkspace) {
+      await selectWorkspace(firstWorkspace.id)
+    }
+  } finally {
+    actionLoading.value = false
+  }
+}
 
-  await board.deleteWorkspace(board.selectedWorkspaceId)
+function openArchiveProjectConfirm(project: Project) {
+  pendingProject.value = project
+  confirmAction.value = 'archive-project'
+}
 
-  const firstWorkspace = board.workspaces[0]
+function openDeleteProjectConfirm(project: Project) {
+  pendingProject.value = project
+  confirmAction.value = 'delete-project'
+}
 
-  if (firstWorkspace) {
-    await selectWorkspace(firstWorkspace.id)
+function closeProjectConfirm() {
+  if (actionLoading.value) return
+  pendingProject.value = null
+  confirmAction.value = ''
+}
+
+async function confirmArchiveProject() {
+  if (!pendingProject.value) return
+  actionLoading.value = true
+  try {
+    await board.archiveProject(pendingProject.value.id)
+    pendingProject.value = null
+    confirmAction.value = ''
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function confirmDeleteProject() {
+  if (!pendingProject.value) return
+  actionLoading.value = true
+  try {
+    await board.deleteProject(pendingProject.value.id)
+    pendingProject.value = null
+    confirmAction.value = ''
+  } finally {
+    actionLoading.value = false
   }
 }
 </script>
 
 <style scoped>
 .workspace-page {
-  min-height: 100vh;
-  background: #0b0f1a;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: calc(100vh - 58px);
 }
 
-.workspace-container {
-  display: flex;
-  height: calc(100vh - 60px);
-  gap: 0;
-}
-
-/* Sidebar Styles */
 .workspace-sidebar {
-  width: 320px;
-  background: #0d1117;
-  border-right: 1px solid #1c2333;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.sidebar-header {
-  padding: 20px;
-  border-bottom: 1px solid #1c2333;
+.sidebar-top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  border-bottom: 1px solid var(--border);
 }
 
-.sidebar-header h2 {
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.sidebar-top h2,
+.main-header h1 {
   margin: 0;
+  color: var(--text-strong);
+}
+
+.sidebar-top h2 {
   font-size: 18px;
-  font-weight: 600;
-  color: #e6e9ef;
-}
-
-.create-workspace-btn {
-  background: #2563eb;
-  border: none;
-  padding: 8px 12px;
-  border-radius: 6px;
-  color: white;
-  cursor: pointer;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transition: all 0.2s;
-}
-
-.create-workspace-btn:hover {
-  background: #1d4ed8;
-  transform: translateY(-1px);
 }
 
 .workspace-list {
-  flex: 1;
+  display: grid;
+  gap: 6px;
   padding: 12px;
+  overflow: auto;
 }
 
 .workspace-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-bottom: 4px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
 }
 
-.workspace-item:hover {
-  background: #1c2333;
+.workspace-item:hover,
+.workspace-item.active {
+  border-color: var(--border);
+  background: var(--surface-soft);
 }
 
 .workspace-item.active {
-  background: #1e293b;
-  border-left: 3px solid #2563eb;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.workspace-icon {
+.workspace-avatar,
+.project-avatar,
+.welcome-mark {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+}
+
+.workspace-avatar,
+.project-avatar {
   width: 40px;
   height: 40px;
-  background: #2563eb;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  font-size: 18px;
-  color: white;
 }
 
-.workspace-info {
-  flex: 1;
+.workspace-copy {
+  display: grid;
+  min-width: 0;
 }
 
-.workspace-name {
-  font-weight: 500;
-  color: #e6e9ef;
-  margin-bottom: 4px;
+.workspace-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.workspace-date {
-  font-size: 11px;
-  color: #6b7280;
+.workspace-copy small,
+.header-subtitle,
+.project-card p {
+  color: var(--muted);
 }
 
-/* Main Content Styles */
 .workspace-main {
-  flex: 1;
-  overflow-y: auto;
+  min-width: 0;
   padding: 24px;
+  overflow: auto;
 }
 
 .main-header {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #1c2333;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
 }
 
-.header-info h2 {
-  margin: 0 0 4px 0;
-  font-size: 24px;
-  font-weight: 600;
-  color: #e6e9ef;
+.main-header h1 {
+  font-size: 28px;
 }
 
-.project-count {
-  font-size: 14px;
-  font-weight: normal;
-  color: #6b7280;
-  margin-left: 8px;
+.header-subtitle {
+  margin: 6px 0 0;
 }
 
-.header-info p {
-  margin: 0;
-  color: #6b7280;
-  font-size: 14px;
-}
-
-.workspace-actions {
+.main-actions,
+.project-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
-  margin-top: 14px;
 }
 
-.btn-secondary,
-.btn-primary,
-.create-project-btn {
-  background: #2563eb;
-  border: none;
-  padding: 10px 16px;
+.projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  padding-top: 20px;
+}
+
+.project-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  color: white;
-  cursor: pointer;
-  font-size: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.project-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.project-link {
+  display: grid;
+  gap: 14px;
+  color: var(--text);
+}
+
+.project-link:hover {
+  text-decoration: none;
+}
+
+.project-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.project-card h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 18px;
+}
+
+.project-card p {
+  margin: 0;
+}
+
+.status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  transition: all 0.2s;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
 }
 
-.btn-secondary {
-  background: #1f2937;
+.status-pill.active {
+  background: #dcfce7;
+  color: var(--success);
 }
 
-.btn-secondary:hover,
-.btn-primary:hover,
-.create-project-btn:hover {
-  transform: translateY(-1px);
+.status-pill.completed {
+  background: #dbeafe;
+  color: var(--accent);
 }
 
-.btn-primary {
-  background: #2563eb;
+.status-pill.archived {
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 
-.btn-secondary.danger {
-  background: #dc2626;
+.welcome-state {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: calc(100vh - 130px);
+  text-align: center;
 }
 
-.modal-note {
-  margin-top: 12px;
-  color: #94a3b8;
+.welcome-mark {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  font-size: 24px;
+}
+
+.welcome-state h1 {
+  margin: 0 0 8px;
+}
+
+.welcome-state p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.compact {
+  min-height: 120px;
+  padding: 16px;
+}
+
+.members-modal {
+  width: min(720px, 100%);
+}
+
+.invite-link-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.invite-link-box span {
+  overflow-wrap: anywhere;
+  color: var(--text);
   font-size: 13px;
+  line-height: 1.45;
 }
 
-.success {
-  color: #4ade80;
-  margin-top: 12px;
-}
-
-.error {
-  color: #f87171;
-  margin-top: 12px;
+.invite-link-box .btn {
+  justify-self: start;
 }
 
 .members-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 12px;
 }
 
 .members-table th,
 .members-table td {
   padding: 12px 10px;
-  border-bottom: 1px solid #1c2333;
-  font-size: 14px;
-  color: #e2e9ef;
-}
-
-.members-table th {
-  color: #94a3b8;
+  border-bottom: 1px solid var(--border);
   text-align: left;
 }
 
-/* Projects Grid */
-.projects-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 20px;
+.members-table th {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
 }
 
-.project-card {
-  background: #0d1117;
-  border: 1px solid #1c2333;
-  border-radius: 12px;
-  padding: 16px;
-  text-decoration: none;
-  transition: all 0.2s;
-  cursor: pointer;
-}
-
-.project-card:hover {
-  transform: translateY(-2px);
-  border-color: #2563eb;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.project-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.project-icon {
-  width: 40px;
-  height: 40px;
-  background: #1e293b;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  font-size: 18px;
-  color: #60a5fa;
-}
-
-.project-status {
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-weight: 500;
-}
-
-.status-active {
-  background: #10b98120;
-  color: #10b981;
-}
-
-.status-completed {
-  background: #3b82f620;
-  color: #3b82f6;
-}
-
-.status-archived {
-  background: #6b728020;
-  color: #6b7280;
-}
-
-.project-name {
-  margin: 0 0 8px 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: #e6e9ef;
-}
-
-.project-description {
-  margin: 0 0 12px 0;
-  font-size: 13px;
-  color: #9ca3af;
-  line-height: 1.4;
-}
-
-.project-footer {
-  padding-top: 12px;
-  border-top: 1px solid #1c2333;
-}
-
-.project-date {
-  font-size: 11px;
-  color: #6b7280;
-}
-
-/* Welcome State */
-.welcome-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  text-align: center;
-}
-
-.welcome-icon {
-  font-size: 64px;
-  margin-bottom: 20px;
-}
-
-.welcome-state h3 {
-  margin: 0 0 8px 0;
-  color: #e6e9ef;
-  font-size: 20px;
-}
-
-.welcome-state p {
-  color: #6b7280;
-  margin: 0;
-}
-
-/* Loading & Empty States */
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 20px;
-  color: #6b7280;
-}
-
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #1c2333;
-  border-top-color: #2563eb;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  margin-bottom: 12px;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.empty-state {
-  text-align: center;
-  padding: 60px 20px;
-}
-
-.empty-icon {
-  font-size: 48px;
-  margin-bottom: 16px;
-}
-
-.empty-state p {
-  color: #6b7280;
-  margin-bottom: 20px;
-}
-
-/* Modal Styles */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.modal {
-  background: #0d1117;
-  border: 1px solid #1c2333;
-  border-radius: 12px;
-  width: 90%;
-  max-width: 500px;
-  animation: slideIn 0.2s ease-out;
-}
-
-@keyframes slideIn {
-  from {
-    transform: translateY(-20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  border-bottom: 1px solid #1c2333;
-}
-
-.modal-header h3 {
-  margin: 0;
-  color: #e6e9ef;
-  font-size: 18px;
-}
-
-.modal-close {
-  background: none;
-  border: none;
-  color: #6b7280;
-  font-size: 24px;
-  cursor: pointer;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-}
-
-.modal-close:hover {
-  background: #1c2333;
-  color: #e6e9ef;
-}
-
-.modal-body {
-  padding: 20px;
-}
-
-.modal-body label {
-  display: block;
-  margin-bottom: 8px;
-  color: #e6e9ef;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.modal-body input {
-  width: 100%;
-  padding: 10px 12px;
-  background: #0b0f1a;
-  border: 1px solid #1c2333;
-  border-radius: 6px;
-  color: #e6e9ef;
-  font-size: 14px;
-}
-
-.modal-body input:focus {
-  outline: none;
-  border-color: #2563eb;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 20px;
-  border-top: 1px solid #1c2333;
-}
-
-.btn-primary,
-.btn-secondary {
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.2s;
-  border: none;
-}
-
-.btn-primary {
-  background: #2563eb;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: #1c2333;
-  color: #e6e9ef;
-}
-
-.btn-secondary:hover {
-  background: #2d3748;
-}
-
-/* Toast Error */
 .toast-error {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: #ef4444;
-  color: white;
-  padding: 12px 20px;
-  border-radius: 8px;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1100;
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  z-index: 1100;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
 }
 
 .toast-error button {
-  background: none;
-  border: none;
-  color: white;
-  font-size: 20px;
-  cursor: pointer;
-  padding: 0;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .workspace-container {
-    flex-direction: column;
-  }
-
-  .workspace-sidebar {
-    width: 100%;
-    height: auto;
-    max-height: 300px;
-  }
-
-  .workspace-main {
-    padding: 16px;
-  }
-
-  .projects-grid {
+@media (max-width: 860px) {
+  .workspace-page {
     grid-template-columns: 1fr;
   }
 
+  .workspace-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .workspace-list {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(220px, 1fr);
+    overflow-x: auto;
+  }
+
   .main-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+    display: grid;
+  }
+
+  .main-actions,
+  .project-actions {
+    justify-content: flex-start;
   }
 }
 </style>

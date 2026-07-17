@@ -4,21 +4,26 @@ import type {
   Comment,
   CommentRequest,
   InviteRequest,
+  InviteResponse,
   JwtResponse,
   LoginRequest,
   Notification,
   Project,
   ProjectRequest,
+  RegisterRequest,
   Task,
   TaskMoveRequest,
   TaskRequest,
   Workspace,
   WorkspaceMember,
   WorkspaceRequest,
-  RegisterRequest,
 } from '@/types'
+import { useUiStore } from '@/stores/ui'
+import { clearSessionStorage, getToken, redirectToLogin } from '@/services/session'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+const AUTH_EXPIRED_STATUSES = new Set([401, 403])
+
 export class ApiError extends Error {
   code: string
   status: number
@@ -30,9 +35,27 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}) {
-  const token = localStorage.getItem('kanban_token')
+function expireSession() {
+  clearSessionStorage()
+  redirectToLogin()
+}
 
+async function readError(response: Response, contentType: string | null) {
+  if (contentType?.includes('application/json')) {
+    const errorData = await response.json()
+    return new ApiError(
+      errorData.code ?? 'UNKNOWN',
+      errorData.message ?? 'Đã có lỗi xảy ra',
+      response.status,
+    )
+  }
+
+  return new ApiError('NETWORK_ERROR', await response.text(), response.status)
+}
+
+async function request<T>(path: string, options: RequestInit = {}) {
+  const ui = useUiStore()
+  const token = getToken()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...Object.fromEntries(new Headers(options.headers ?? {}).entries()),
@@ -42,30 +65,40 @@ async function request<T>(path: string, options: RequestInit = {}) {
     headers.Authorization = `Bearer ${token}`
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers })
-  const contentType = response.headers.get('content-type')
+  ui.beginRequest()
 
-  if (!response.ok) {
-    if (contentType?.includes('application/json')) {
-      const errorData = await response.json()
-      throw new ApiError(
-        errorData.code ?? 'UNKNOWN',
-        errorData.message ?? 'Đã có lỗi xảy ra',
-        response.status,
-      )
+  try {
+    const response = await fetch(`${BASE_URL}${path}`, { ...options, headers })
+    const contentType = response.headers.get('content-type')
+
+    if (!response.ok) {
+      const error = await readError(response, contentType)
+
+      if (AUTH_EXPIRED_STATUSES.has(response.status) && token) {
+        expireSession()
+      }
+
+      throw error
     }
-    throw new ApiError('NETWORK_ERROR', await response.text(), response.status)
-  }
 
-  if (
-    response.status === 204 ||
-    response.status === 201 ||
-    !contentType?.includes('application/json')
-  ) {
-    return null as T
-  }
+    if (
+      response.status === 204 ||
+      response.status === 201 ||
+      !contentType?.includes('application/json')
+    ) {
+      return null as T
+    }
 
-  return response.json() as Promise<T>
+    return response.json() as Promise<T>
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error
+    }
+
+    throw new ApiError('NETWORK_ERROR', 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.', 0)
+  } finally {
+    ui.endRequest()
+  }
 }
 
 export const authApi = {
@@ -116,7 +149,7 @@ export const workspaceApi = {
     })
   },
   inviteUser(workspaceId: number, requestBody: InviteRequest) {
-    return request<void>(`/api/workspaces/${workspaceId}/invite`, {
+    return request<InviteResponse>(`/api/workspaces/${workspaceId}/invite`, {
       method: 'POST',
       body: JSON.stringify(requestBody),
     })
@@ -241,3 +274,5 @@ export const commentApi = {
     })
   },
 }
+
+

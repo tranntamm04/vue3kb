@@ -1,6 +1,7 @@
-import { defineStore } from 'pinia'
+﻿import { defineStore } from 'pinia'
 import type { JwtResponse, LoginRequest, RegisterRequest } from '@/types'
 import { authApi } from '@/services/api'
+import { clearSessionStorage, setSession } from '@/services/session'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -18,15 +19,13 @@ export const useAuthStore = defineStore('auth', {
     setSession(data: JwtResponse) {
       this.token = data.token
       this.username = data.username
-      localStorage.setItem('kanban_token', data.token)
-      localStorage.setItem('kanban_username', data.username)
+      setSession(data.token, data.username)
     },
 
     clearSession() {
       this.token = null
       this.username = null
-      localStorage.removeItem('kanban_token')
-      localStorage.removeItem('kanban_username')
+      clearSessionStorage()
     },
 
     async login(payload: LoginRequest) {
